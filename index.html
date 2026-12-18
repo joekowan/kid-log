@@ -17,12 +17,14 @@
   :root {
     --bg: #f6f4ef; --card: #ffffff; --ink: #1f2328; --muted: #6b6f76; --line: #e4e0d8;
     --good: #2f7d62; --good-soft: #e3f1ea; --hard: #b5562f; --hard-soft: #f8e7dd;
+    --sleep: #4a5fa8; --sleep-soft: #e6e9f6;
     --chip: #efece6; --chip-on: #1f2328; --chip-on-ink: #fff;
   }
   @media (prefers-color-scheme: dark) {
     :root {
       --bg: #141517; --card: #1e2023; --ink: #eceae6; --muted: #9a9ea5; --line: #2e3135;
       --good: #5cc29b; --good-soft: #1b2e27; --hard: #ee8f63; --hard-soft: #35231b;
+      --sleep: #9aa9ee; --sleep-soft: #1f2338;
       --chip: #2a2c30; --chip-on: #eceae6; --chip-on-ink: #141517;
     }
   }
@@ -46,13 +48,16 @@
   .big .lbl { font-size: 15px; font-weight: 600; }
   .big.good { background: var(--good-soft); color: var(--good); }
   .big.hard { background: var(--hard-soft); color: var(--hard); }
+  .big.sleep { background: var(--sleep-soft); color: var(--sleep); grid-column: 1 / -1; min-height: 0; flex-direction: row;
+    align-items: center; padding: 14px; margin-bottom: 6px; }
+  .big.sleep .kid { font-size: 17px; }
   .big:active { transform: scale(.97); }
   .hint { color: var(--muted); font-size: 13px; margin: 10px 2px 0; }
   .list { background: var(--card); border-radius: 14px; overflow: hidden; }
   .row { display: flex; gap: 10px; padding: 12px 14px; border-top: 1px solid var(--line); align-items: flex-start; }
   .row:first-child { border-top: 0; }
   .dot { width: 10px; height: 10px; border-radius: 50%; margin-top: 6px; flex: none; }
-  .dot.good { background: var(--good); } .dot.hard { background: var(--hard); }
+  .dot.good { background: var(--good); } .dot.hard { background: var(--hard); } .dot.sleep { background: var(--sleep); }
   .row .main { flex: 1; min-width: 0; }
   .row .t { font-weight: 600; }
   .row .s { color: var(--muted); font-size: 14px; }
@@ -66,7 +71,7 @@
   .sheet-in { max-width: 560px; margin: 0 auto; }
   .sheet-head { display: flex; align-items: center; justify-content: space-between; padding: 8px 0; }
   .sheet-head .title { font-size: 20px; font-weight: 700; }
-  .sheet-head .title.good { color: var(--good); } .sheet-head .title.hard { color: var(--hard); }
+  .sheet-head .title.good { color: var(--good); } .sheet-head .title.hard { color: var(--hard); } .sheet-head .title.sleep { color: var(--sleep); }
   .chips { display: flex; flex-wrap: wrap; gap: 8px; }
   .chip { background: var(--chip); padding: 9px 13px; border-radius: 999px; font-size: 15px; }
   .chip.on { background: var(--chip-on); color: var(--chip-on-ink); }
@@ -78,7 +83,7 @@
   .bar.open { display: block; }
   .save { display: block; width: 100%; max-width: 528px; margin: 0 auto; padding: 16px; border-radius: 14px;
     font-size: 18px; font-weight: 700; color: #fff; }
-  .save.good { background: var(--good); } .save.hard { background: var(--hard); }
+  .save.good { background: var(--good); } .save.hard { background: var(--hard); } .save.sleep { background: var(--sleep); }
   .save:disabled { opacity: .6; }
   .toast { position: fixed; left: 50%; bottom: calc(env(safe-area-inset-bottom) + 24px); transform: translateX(-50%);
     background: var(--ink); color: var(--bg); padding: 12px 16px; border-radius: 12px; display: none;
@@ -191,7 +196,16 @@ const OPTIONS = {
       'Consequence', 'Praise once calm', 'Nothing helped'],
     responseLabel: 'What we did / what helped',
   },
+  // A sleep entry is one night. Its Happened at is the morning after, so it lines up with the day it affected.
+  sleep: {
+    night: ['Last night', 'The night before', 'Pick date'],
+    aid: ['Usual: magnesium + melatonin + L-theanine', 'None', 'Something else (add a note)'],
+    nap: ['No nap', 'Short nap (under 1 h)', 'Long nap (1 h+)'],
+    wakings: ['0', '1', '2', '3', '4', '5+'],
+    hours: ['Under 6', '6', '6½', '7', '7½', '8', '8½', '9', '9½', '10', '10½', '11+'],
+  },
 };
+const SHORT_NIGHT = 8; // hours; the Summary compares the days after shorter nights with the rest
 
 let who = store('who');
 let draft = null;
@@ -230,7 +244,54 @@ function call(fn, ...args) {
 function fmtTime(iso) { return new Date(iso).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }); }
 function fmtDay(iso) { return new Date(iso).toLocaleDateString([], { weekday: 'short', month: 'numeric', day: 'numeric' }); }
 function dayKey(d) { return d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate(); }
-function label(e) { return e.type === 'good' ? 'Good moment' : 'Hard moment'; }
+function label(e) { return e.type === 'sleep' ? 'Sleep' : e.type === 'good' ? 'Good moment' : 'Hard moment'; }
+// ---------- sleep ----------
+// The night a sleep entry is about: the evening before its morning.
+function nightOf(e) { return new Date(new Date(e.happenedAt).getTime() - 12 * 3600000); }
+function hoursText(v) {
+  if (v === '' || v == null) return '';
+  if (isNaN(v)) return v === '11+' ? '11+ h' : String(v).toLowerCase() + ' h';
+  const n = Number(v);
+  return 'about ' + Math.floor(n) + (n % 1 ? '½' : '') + ' h';
+}
+function hoursNum(v) {
+  if (v === '' || v == null) return null;
+  return v === 'Under 6' ? 5.5 : v === '11+' ? 11 : isNaN(v) ? null : Number(v);
+}
+function sleepLine(e) {
+  const sl = e.sleep || {};
+  const w = sl.wakings === '' || sl.wakings == null ? '' : String(sl.wakings) === '0' ? 'slept through' : 'woke ' + sl.wakings + '×';
+  const aid = !sl.aid ? '' : sl.aid === 'Usual' ? 'usual sleep aid' : sl.aid === 'None' ? 'no sleep aid' : 'other sleep aid';
+  const nap = !sl.nap ? '' : sl.nap === 'No nap' ? 'no nap' : sl.nap.replace(/ \(.*\)/, '').toLowerCase();
+  return [hoursText(sl.hours), w, nap, aid].filter(Boolean).join(' · ');
+}
+// The good and hard moments on the day after a night (its morning's date), from everything loaded.
+function dayAfter(e) {
+  const k = dayKey(new Date(e.happenedAt));
+  const m = cache.filter(x => x.child === e.child && x.type !== 'sleep' && dayKey(new Date(x.happenedAt)) === k);
+  return { good: m.filter(x => x.type === 'good').length, hard: m.filter(x => x.type === 'hard').length, today: k === dayKey(new Date()) };
+}
+// Lines about a child's nights in the range: the average, and how the days after short nights went.
+function sleepFacts(nights) {
+  const out = [];
+  const hrs = nights.map(e => hoursNum((e.sleep || {}).hours)).filter(h => h != null);
+  if (hrs.length > 1) {
+    const avg = Math.round(hrs.reduce((a, b) => a + b, 0) / hrs.length * 2) / 2;
+    out.push('Averaged about ' + Math.floor(avg) + (avg % 1 ? '½' : '') + ' hours a night over ' + hrs.length + ' nights');
+  }
+  const done = nights.filter(e => hoursNum((e.sleep || {}).hours) != null && !dayAfter(e).today);
+  const short = done.filter(e => hoursNum(e.sleep.hours) < SHORT_NIGHT), longer = done.filter(e => hoursNum(e.sleep.hours) >= SHORT_NIGHT);
+  if (short.length && longer.length) {
+    const per = list => (Math.round(list.reduce((a, e) => a + dayAfter(e).hard, 0) / list.length * 10) / 10);
+    out.push('Hard moments the next day: ' + per(short) + ' a day after nights under ' + SHORT_NIGHT + ' h, ' +
+      per(longer) + ' after ' + SHORT_NIGHT + ' h or more');
+  }
+  return out;
+}
+function nextDayText(e) {
+  const d = dayAfter(e);
+  return (d.today ? 'today so far: ' : 'next day: ') + d.hard + ' hard, ' + d.good + ' good';
+}
 let toastTimer;
 function toast(msg, undo) {
   document.getElementById('toastMsg').textContent = msg;
@@ -344,13 +405,16 @@ function renderGrid() {
         el('span', { class: 'kid' }, kid),
         el('span', { class: 'lbl' }, type === 'good' ? '👍 Good moment' : '⚡ Hard moment')));
     }
+    g.append(el('button', { class: 'big sleep', onclick: () => openSheet(kid, 'sleep') },
+      el('span', { class: 'kid' }, '😴 ' + kid + '’s sleep'), el('span', { class: 'lbl' }, 'Log a night')));
   }
 }
 
 function openSheet(child, type) {
-  draft = { child, type, when: 'Now', what: [], triggers: [], response: [], intensity: '', duration: '', notes: '', time: '', photos: [], videos: '' };
+  draft = { child, type, when: 'Now', what: [], triggers: [], response: [], intensity: '', duration: '', notes: '', time: '', photos: [], videos: '',
+    night: 'Last night', nightDate: '', aid: OPTIONS.sleep.aid[0], nap: '', wakings: '', hours: '' };
   const t = document.getElementById('sheetTitle');
-  t.textContent = child + ' · ' + (type === 'good' ? 'Good moment' : 'Hard moment');
+  t.textContent = child + ' · ' + (type === 'sleep' ? 'Sleep' : type === 'good' ? 'Good moment' : 'Hard moment');
   t.className = 'title ' + type;
   document.getElementById('saveBtn').className = 'save ' + type;
   document.getElementById('saveBtn').textContent = 'Save';
@@ -413,13 +477,14 @@ function chipGroup(title, field, opts, multi) {
     const on = multi ? draft[field].includes(o) : draft[field] === o;
     return el('button', { class: 'chip' + (on ? ' on' : ''), onclick: () => {
       if (multi) draft[field] = on ? draft[field].filter(x => x !== o) : draft[field].concat(o);
-      else draft[field] = on && field !== 'when' ? '' : o;
+      else draft[field] = on && field !== 'when' && field !== 'night' ? '' : o;
       renderForm();
     } }, o);
   }))];
 }
 
 function renderForm() {
+  if (draft.type === 'sleep') { renderSleepForm(); return; }
   const o = OPTIONS[draft.type];
   const f = document.getElementById('form');
   const notes = draft.notes;
@@ -442,6 +507,39 @@ function renderForm() {
     f.append(...chipGroup('What set it off', 'triggers', o.triggers, true));
   }
   f.append(...chipGroup(o.responseLabel, 'response', o.response, true));
+}
+
+function renderSleepForm() {
+  const o = OPTIONS.sleep;
+  const f = document.getElementById('form');
+  f.innerHTML = '';
+  f.append(...chipGroup('Which night', 'night', o.night, false));
+  if (draft.night === 'Pick date') {
+    if (!draft.nightDate) draft.nightDate = dateInput(addDays(new Date(), -1));
+    const inp = el('input', { type: 'date', value: draft.nightDate, max: dateInput(new Date()), style: 'margin-top:8px' });
+    inp.oninput = () => { draft.nightDate = inp.value; };
+    f.append(el('p', { class: 'hint', style: 'margin:8px 2px 0' }, 'The date ' + draft.child + ' went to bed.'), inp);
+  }
+  f.append(...chipGroup('Sleep aid before bed', 'aid', o.aid, false),
+    ...chipGroup('Nap during the day', 'nap', o.nap, false),
+    ...chipGroup('Times woken up in the night', 'wakings', o.wakings, false),
+    ...chipGroup('Hours actually asleep, bedtime to wake-up (roughly)', 'hours', o.hours, false));
+  const ta = el('textarea', { placeholder: 'Anything else: bedtime, wake-up time, what caused the wake-ups (tap 🎤 to dictate)' });
+  ta.value = draft.notes;
+  ta.oninput = () => { draft.notes = ta.value; };
+  f.append(el('h3', {}, 'Notes'), ta);
+}
+// The morning after the chosen night, 6 AM (or now, if that is still ahead).
+function sleepMorning() {
+  const back = { 'Last night': 1, 'The night before': 2 }[draft.night];
+  const bed = back ? addDays(midnight(new Date()), -back) : midnight(new Date((draft.nightDate || dateInput(addDays(new Date(), -1))) + 'T00:00'));
+  const m = addDays(bed, 1); m.setHours(6);
+  return isNaN(m) || m > new Date() ? new Date() : m;
+}
+function sleepFields() {
+  const aid = draft.aid === OPTIONS.sleep.aid[0] ? 'Usual' : draft.aid === 'None' ? 'None' : draft.aid ? 'Other (see notes)' : '';
+  const hours = draft.hours ? draft.hours.replace('½', '.5') : '';
+  return { aid, nap: draft.nap, wakings: draft.wakings, hours: isNaN(hours) ? hours : Number(hours) };
 }
 
 // There is no "Other": you type a new label instead. Labels typed before, on any phone,
@@ -493,9 +591,13 @@ async function save() {
   const btn = document.getElementById('saveBtn');
   const pics = draft.photos.map(p => p.data);
   btn.disabled = true; btn.textContent = pics.length ? 'Saving with photos…' : 'Saving…';
-  const ev = { child: draft.child, type: draft.type, happenedAt: happenedAt().toISOString(), what: draft.what,
-    intensity: draft.intensity, duration: draft.duration, triggers: draft.triggers, response: draft.response,
-    notes: draft.notes.trim(), by: who, videos: videoLinks(draft.videos) };
+  const sleep = draft.type === 'sleep';
+  const ev = sleep
+    ? { child: draft.child, type: 'sleep', happenedAt: sleepMorning().toISOString(), what: [], intensity: '', duration: '',
+      triggers: [], response: [], notes: draft.notes.trim(), by: who, videos: [], sleep: sleepFields() }
+    : { child: draft.child, type: draft.type, happenedAt: happenedAt().toISOString(), what: draft.what,
+      intensity: draft.intensity, duration: draft.duration, triggers: draft.triggers, response: draft.response,
+      notes: draft.notes.trim(), by: who, videos: videoLinks(draft.videos) };
   try {
     const d = await call('logEvent', Object.assign({ photos: pics }, ev));
     const id = d.id;
@@ -504,7 +606,8 @@ async function save() {
     cache.unshift(Object.assign({ id, loggedAt: new Date().toISOString(), photos: d.photos || [] }, ev));
     cache.sort((a, b) => b.happenedAt.localeCompare(a.happenedAt));
     renderToday();
-    const day = dayKey(new Date(ev.happenedAt)) === dayKey(new Date()) ? '' : ' for ' + fmtDay(ev.happenedAt);
+    const day = sleep ? ' for the night of ' + fmtDay(nightOf(ev).toISOString())
+      : dayKey(new Date(ev.happenedAt)) === dayKey(new Date()) ? '' : ' for ' + fmtDay(ev.happenedAt);
     if (d.photoError || (d.photos || []).length < pics.length) toast('Saved, but the photos didn’t upload. Add them with Edit');
     else toast('Saved ' + ev.child + ' · ' + label(ev) + day, () => remove(id));
   } catch (e) {
@@ -522,6 +625,7 @@ async function remove(id) {
 }
 
 function summaryLine(e) {
+  if (e.type === 'sleep') return sleepLine(e);
   return [e.what.join(', '), e.intensity, e.duration, e.triggers.length ? 'trigger: ' + e.triggers.join(', ') : '',
     e.response.length ? (e.type === 'good' ? 'we: ' : 'helped/tried: ') + e.response.join(', ') : '']
     .filter(Boolean).join(' · ');
@@ -536,7 +640,7 @@ function renderToday() {
   for (const e of items) {
     box.append(el('div', { class: 'row' }, el('span', { class: 'dot ' + e.type }),
       el('div', { class: 'main' },
-        el('div', { class: 't' }, e.child + ' · ' + label(e) + ' · ' + fmtTime(e.happenedAt)),
+        el('div', { class: 't' }, e.child + ' · ' + label(e) + ' · ' + (e.type === 'sleep' ? 'night of ' + fmtDay(nightOf(e).toISOString()) : fmtTime(e.happenedAt))),
         summaryLine(e) ? el('div', { class: 's' }, summaryLine(e)) : null,
         e.notes ? el('div', { class: 's' }, '“' + e.notes + '”') : null,
         entryPics(e), entryVids(e),
@@ -620,7 +724,9 @@ function renderSummary() {
   const list = inRange();
   const days = rangeDays();
   for (const kid of CFG.kids) {
-    const mine = list.filter(e => e.child === kid);
+    const all = list.filter(e => e.child === kid);
+    const nights = all.filter(e => e.type === 'sleep').slice().reverse();
+    const mine = all.filter(e => e.type !== 'sleep');
     const good = mine.filter(e => e.type === 'good'), hard = mine.filter(e => e.type === 'hard');
     const card = el('div', { class: 'card' }, el('h2', { style: 'margin-top:0' }, kid),
       el('div', { class: 'stats' },
@@ -647,6 +753,16 @@ function renderSummary() {
       card.append(...sec('Hard moments: time of day', tally(hard.map(e => ({ p: partOfDay(e.happenedAt) })), 'p')));
       card.append(...sec('Good moments', tally(good, 'what')));
     }
+    if (nights.length) {
+      card.append(el('h3', {}, 'Sleep'), ...sleepFacts(nights).map(t => el('p', { class: 's', style: 'margin:0 0 6px' }, t)),
+        ...nights.map(e => el('div', { class: 'ev' },
+          el('div', {}, el('span', { class: 'dot sleep', style: 'display:inline-block;margin:0 6px 0 0' }),
+            el('b', {}, 'Night of ' + fmtDay(nightOf(e).toISOString()))),
+          sleepLine(e) ? el('div', {}, sleepLine(e)) : null,
+          e.notes ? el('div', {}, '“' + e.notes + '”') : null,
+          el('div', { class: 's' }, nextDayText(e) + ' · by ' + e.by),
+          el('button', { class: 'x', style: 'color:var(--muted);font-size:13px;padding:4px 0 0', onclick: () => openNotes(e) }, 'Edit notes'))));
+    }
     if (mine.length) {
       card.append(el('h3', {}, 'Details'), ...mine.slice().reverse().slice(0, 40).map(e => el('div', { class: 'ev' },
         el('div', {}, el('span', { class: 'dot ' + e.type, style: 'display:inline-block;margin:0 6px 0 0' }),
@@ -656,6 +772,8 @@ function renderSummary() {
         entryPics(e), entryVids(e),
         el('button', { class: 'x', style: 'color:var(--muted);font-size:13px;padding:4px 0 0', onclick: () => openNotes(e) },
           'Edit notes, photos or video'))));
+    }
+    if (all.length) {
       const to = (CFG.therapists || {})[kid] || [];
       card.append(el('button', { class: 'copy main', style: 'margin-top:14px', onclick: () => emailSummary(kid) },
         to.length ? 'Email ' + kid + '’s therapists' : 'Email ' + kid + '’s summary'),
@@ -677,7 +795,8 @@ function renderSummary() {
 // counts first, then each moment in time order with the summary and the picked details on labeled lines.
 // withPhotos adds a "[[photo:<id>]]" line per photo, which the Gmail draft turns into the picture itself.
 function summaryText(kid, withPhotos) {
-  const mine = inRange().filter(e => e.child === kid).slice().reverse();
+  const all = inRange().filter(e => e.child === kid).slice().reverse();
+  const nights = all.filter(e => e.type === 'sleep'), mine = all.filter(e => e.type !== 'sleep');
   const good = mine.filter(e => e.type === 'good'), hard = mine.filter(e => e.type === 'hard');
   const plural = (n, w) => n + ' ' + w + (n === 1 ? '' : 's');
   const list = rows => rows.slice(0, 5).map(([k, v]) => v > 1 ? k + ' (' + v + ')' : k).join(', ');
@@ -690,6 +809,15 @@ function summaryText(kid, withPhotos) {
     line('What we did', tally(hard, 'response'));
     line('Time of day', tally(hard.map(e => ({ p: partOfDay(e.happenedAt) })), 'p'));
     line('Good moments were mostly', tally(good, 'what'));
+  }
+  if (nights.length) {
+    out.push('', 'SLEEP');
+    if (nights.some(e => (e.sleep || {}).aid === 'Usual')) out.push('(Usual sleep aid: magnesium + melatonin + L-theanine)');
+    sleepFacts(nights).forEach(t => out.push('• ' + t));
+    for (const e of nights) {
+      out.push('• Night of ' + fmtLong(nightOf(e)) + ': ' + [sleepLine(e), nextDayText(e)].filter(Boolean).join(' · ') +
+        (e.notes ? '. ' + e.notes : ''));
+    }
   }
   for (const e of mine) {
     out.push('', '————————————', label(e).toUpperCase() + ' · ' + fmtLong(new Date(e.happenedAt)) + ' at ' + fmtTime(e.happenedAt), '');
