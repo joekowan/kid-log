@@ -204,7 +204,7 @@ const OPTIONS = {
     aid: ['Usual: magnesium + melatonin + L-theanine', 'None', 'Something else (add a note)'],
     nap: ['No nap', 'Short nap (under 1 h)', 'Long nap (1 h+)'],
     wakings: ['0', '1', '2', '3', '4', '5+'],
-    quality: ['😴 Good night', '😣 Restless'],
+    quality: ['😴 Good night', '🙂 Okay', '😣 Restless'],
   },
 };
 const SHORT_NIGHT = 8; // hours; the Summary compares the days after shorter nights with the rest
@@ -272,7 +272,7 @@ function sleepLine(e) {
   const aid = !sl.aid ? '' : sl.aid === 'Usual' ? 'usual sleep aid' : sl.aid === 'None' ? 'no sleep aid' : 'other sleep aid';
   const nap = !sl.nap ? '' : sl.nap === 'No nap' ? 'no nap' : sl.nap.replace(/ \(.*\)/, '').toLowerCase();
   const span = sl.asleepAt && sl.wokeAt ? clock(sl.asleepAt) + '–' + clock(sl.wokeAt) : '';
-  const q = sl.quality === 'Good' ? 'good night' : sl.quality === 'Restless' ? 'restless' : '';
+  const q = sl.quality === 'Good' ? 'good night' : sl.quality === 'Okay' ? 'okay night' : sl.quality === 'Restless' ? 'restless' : '';
   return [q, [span, hoursText(sl.hours)].filter(Boolean).join(', '), w, nap, aid].filter(Boolean).join(' · ');
 }
 // The good and hard moments on the day after a night (its morning's date), from everything loaded.
@@ -579,7 +579,7 @@ function sleepMorning() {
 }
 function sleepFields() {
   const aid = draft.aid === OPTIONS.sleep.aid[0] ? 'Usual' : draft.aid === 'None' ? 'None' : draft.aid ? 'Other (see notes)' : '';
-  const quality = draft.quality ? (draft.quality.includes('Restless') ? 'Restless' : 'Good') : '';
+  const quality = draft.quality ? (draft.quality.includes('Restless') ? 'Restless' : draft.quality.includes('Okay') ? 'Okay' : 'Good') : '';
   const t = sleepTimes();
   const ok = t && t.hours > 0 && t.hours <= 16;
   if (ok) { store('asleep.' + draft.child, draft.asleep); store('woke.' + draft.child, draft.woke); }
